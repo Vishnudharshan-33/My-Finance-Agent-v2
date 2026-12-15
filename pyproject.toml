@@ -1,0 +1,24 @@
+[project]
+name = "expense-tracker-v2"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Vishnudharshan-33", email = "kvishnudharshan@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "pandas>=2.0",
+    "pdfplumber>=0.11",
+    "plotly>=5.20",
+    "requests>=2.31",
+    "streamlit>=1.38",
+    "supabase>=2.8",
+]
+
+[project.scripts]
+expense-tracker-v2 = "expense_tracker_v2:main"
+
+[build-system]
+requires = ["uv_build>=0.12.11,<0.13.0"]
+build-backend = "uv_build"

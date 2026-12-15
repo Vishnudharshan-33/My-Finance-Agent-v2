@@ -1,0 +1,17 @@
+# One theme only: dark. There is deliberately no light variant defined, and the theme picker
+# (Settings menu) is hidden - see lib/theme.py. Extra colours/typography live in that file's CSS.
+[theme]
+base = "dark"
+primaryColor = "#34d399"
+backgroundColor = "#0a0f1e"
+secondaryBackgroundColor = "#101a30"
+textColor = "#e6edf7"
+borderColor = "#1d2a47"
+baseRadius = "large"
+font = "sans serif"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
