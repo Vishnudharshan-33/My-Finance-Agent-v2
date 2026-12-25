@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from lib.accounts import extract_account
+
 OTP_RE = re.compile(r"\b(otp|one[- ]time|verification code|cvv)\b", re.I)
 NOISE_RE = re.compile(r"\b(due|overdue|reminder|offer|pre-?approved|apply now|collect request|requested|click)\b", re.I)
 DEBIT_RE = re.compile(r"\b(debited|debit|spent|paid|sent|withdrawn|purchase|purchased|deducted)\b", re.I)
@@ -37,6 +39,7 @@ class ParsedTxn:
     amount: float
     direction: str  # "debit" | "credit"
     merchant: str | None
+    account: str | None = None  # e.g. "HDFC ••1234" / "ICICI Card ••4321" - which account/card paid
 
 
 def _clean_merchant(raw: str) -> str | None:
@@ -49,8 +52,9 @@ def _clean_merchant(raw: str) -> str | None:
     return m
 
 
-def parse_sms(sms: str) -> ParsedTxn | None:
-    """Pure regex parse. Returns None if this doesn't look like a real transaction."""
+def parse_sms(sms: str, sender: str | None = None) -> ParsedTxn | None:
+    """Pure regex parse. Returns None if this doesn't look like a real transaction.
+    `sender` is the SMS sender id (e.g. 'VM-HDFCBK'); it's the best hint for which bank this is."""
     if OTP_RE.search(sms) or NOISE_RE.search(sms):
         return None
 
@@ -77,4 +81,5 @@ def parse_sms(sms: str) -> ParsedTxn | None:
             merchant = _clean_merchant(m.group(1))
             if merchant:
                 break
-    return ParsedTxn(amount=amount, direction=direction, merchant=merchant)
+    return ParsedTxn(amount=amount, direction=direction, merchant=merchant,
+                     account=extract_account(sms, sender))

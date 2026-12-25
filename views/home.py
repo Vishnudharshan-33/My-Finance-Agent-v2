@@ -84,7 +84,7 @@ with left:
 with right:
     theme.section("Quick actions")
     for it in nav.PAGES:
-        if it["key"] in ("upload", "review", "manual", "dashboard", "insights", "fun"):
+        if it["key"] in ("upload", "review", "manual", "dashboard", "yearly", "insights", "fun"):
             st.page_link(it["path"], label=f"{it['title']} — {it['desc']}", icon=it["icon"], width="stretch")
     quote, who = theme.day_pick(theme.QUOTES)
     theme.md_html(f'<div class="sb-tip" style="margin-top:1rem">“{theme.esc(quote)}”'

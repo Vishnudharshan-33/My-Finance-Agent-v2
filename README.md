@@ -24,7 +24,15 @@ This version removes that dependency entirely: nothing needs to run on your phon
   month the money *landed*, not the month you originally spent it — matching real cash flow.
 - **Investment category.** Tracked and totalled, but excluded from every spend chart — it's money
   set aside, not an expense.
-- **Chat tab** for plain-English questions, same idea as before, backed by Gemini. Works fine
+- **EMI category.** Loan/EMI repayments are a regular expense category (charts, budgets, badges).
+  Imports auto-file them: merchants named EMI/loan or a known lender (Bajaj Finance, Home Credit,
+  …), and unnamed debits whose SMS clearly says an EMI was paid. "Convert to EMI" promo texts are
+  ignored, and word-boundary matching keeps "Premium" or "Gemini" from being mistaken for EMI.
+- **Export the dashboard as one image.** The **Export image** button on the Dashboard downloads the
+  selected month as a single clean PNG (KPIs, category donut, merchants, trend, budgets, income),
+  drawn server-side with matplotlib so it looks the same everywhere.
+- **Chat tab** for plain-English questions, backed by Gemini. It remembers the last 20 messages, so
+  follow-ups like "and last month?" or "same for Swiggy" work. Works fine
   without a Gemini key too — it just says so and points you at the Dashboard/Insights pages instead.
 - **Fun Zone.** A level/XP system plus 50+ badges across four groups (Habits, Money skills,
   Lifestyle, Quirky) with progress bars on the ones you haven't unlocked yet.
@@ -93,9 +101,26 @@ fastest way to confirm the database connection works before uploading real files
   transactions from a previous export, is detected and skipped — both at the file level and the
   individual-transaction level.
 - **Investment** is excluded from spend totals/charts by design — it shows as its own metric.
+- **Image export needs matplotlib** (it's in `requirements.txt`). If you added it to an existing
+  environment, run `pip install -r requirements.txt` again; without it the dashboard still works and
+  just shows a hint instead of the button.
 - **Gemini is optional.** Without a key, uploads/review/manual entry/dashboard all still work;
   only the free-form Chat tab needs it.
 - Run the test suite any time after changing parsing logic: `python3 tests/test_parsers.py`
+
+## Upgrading an existing database
+Run each migration once in Supabase → **SQL Editor**. They are safe to re-run.
+
+| File | Adds | Needed for |
+|---|---|---|
+| `sql/001_init_v2.sql` | the four `v2_*` tables | everything |
+| `sql/002_accounts.sql` | `v2_transactions.account` | the Dashboard's **Paid from** section, account pickers, account badges |
+
+Until 002 is run the app keeps working — the Dashboard just shows a note instead of the account
+breakdown. New categories (Rent, Credit Card Bill, EMI) need **no** database change: categories are free text.
+
+After running 002: Dashboard → **Paid from** → *Detect accounts from saved messages* tags your existing
+transactions from the SMS text stored with them. New uploads are tagged automatically.
 
 ## Project layout
 ```
@@ -106,20 +131,21 @@ lib/theme.py            dark theme, login gate, sidebar, shared page/HTML buildi
 lib/nav.py              single source of truth for pages -> router + sidebar + Home quick actions
 lib/parse_sms.py        regex SMS parser (ported from v1, same tested patterns)
 lib/parse_files.py      SMS-Backup-XML / CSV / PDF -> candidate transaction rows
-lib/categorize.py       keyword category guesser, merchant-key normalizer
+lib/categorize.py       keyword category guesser (incl. EMI detection), merchant-key normalizer
 lib/importer.py         import + dedup + merchant-learning + categorization
 lib/summary.py          net-spend (gross/reimbursed/net), Investment total, budgets
 lib/insights.py         merchant leaderboards, month-over-month, streaks, headline insights
 lib/gemini.py           Gemini REST client (chat + parsing fallback)
+lib/report.py           dashboard -> single PNG report (matplotlib, server-side)
 app.py                  entry point, password gate, router
 views/home.py           KPIs, highlights, recent activity, quick actions
-views/dashboard.py      monthly breakdown, top merchants, budgets
+views/dashboard.py      monthly breakdown, top merchants, budgets, image export
 views/insights.py       monthly leaders, merchants & spending patterns
 views/upload.py         file upload & import (SMS XML / CSV / PDF)
 views/review.py         in-app "what was this for?" queue, reimbursement tagging
 views/manual_entry.py   cash spends, reimbursements, investments, salary
 views/budgets.py        set monthly limits
-views/chat.py           natural-language Q&A
+views/chat.py           natural-language Q&A (remembers the last 20 messages)
 views/fun.py            level, XP and badges
 tests/test_parsers.py   standalone tests (no pytest needed): python3 tests/test_parsers.py
 ```

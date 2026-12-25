@@ -2,9 +2,11 @@
 import streamlit as st
 
 from lib import theme
+from lib.accounts import account_icon
 from lib.categorize import guess_category
-from lib.config import CAT_EMOJI, EXPENSE_CATEGORIES, INCOME_CATEGORIES, inr, month_key, now_ist
+from lib.config import CAT_EMOJI, EXPENSE_CATEGORIES, INCOME_CATEGORIES, inr, month_key, now_ist, to_ist_str
 from lib.db import table
+from lib.summary import has_account_column
 from lib.importer import ignore_transaction, reopen_transaction, set_category, update_transaction
 
 theme.page_header("✅", "Review", "Categorize new transactions")
@@ -22,9 +24,11 @@ txn = pending[0]
 is_credit = txn["direction"] == "credit"
 
 with theme.card("review_txn"):
-    when = txn["txn_at"][:10]
+    when = to_ist_str(txn["txn_at"])
     if is_credit:
         st.markdown(f"### 💰 {inr(txn['amount'])} received from **{txn['merchant'] or 'Unknown'}** · {when}")
+        if txn.get("account"):
+            st.caption(f"{account_icon(txn['account'])} Received in **{txn['account']}**")
         st.caption("What is this for?")
         cols = st.columns(len(INCOME_CATEGORIES))
         for i, cat in enumerate(INCOME_CATEGORIES):
@@ -57,6 +61,8 @@ with theme.card("review_txn"):
     else:
         hint = guess_category(txn["merchant"])
         st.markdown(f"### 💸 {inr(txn['amount'])} spent at **{txn['merchant'] or 'Unknown'}** · {when}")
+        if txn.get("account"):
+            st.caption(f"{account_icon(txn['account'])} Paid from **{txn['account']}**")
         if hint:
             st.caption(f"💡 Looks like **{hint}**")
         if txn.get("raw_text"):
@@ -93,7 +99,7 @@ with st.expander("Edit past entries"):
         st.caption("Nothing found.")
     else:
         labels = {
-            r["id"]: f"{r['txn_at'][:10]} · {inr(r['amount'])} · {r['merchant'] or 'Unknown'} "
+            r["id"]: f"{to_ist_str(r['txn_at'])} · {inr(r['amount'])} · {r['merchant'] or 'Unknown'} "
                       f"· {r['category'] or '—'} ({r['status']})"
             for r in rows
         }
@@ -106,6 +112,10 @@ with st.expander("Edit past entries"):
         with st.form(key=f"edit_form_{chosen_id}"):
             new_amount = st.number_input("Amount", value=float(edit_txn["amount"]), min_value=0.0, step=1.0)
             new_merchant = st.text_input("Merchant", value=edit_txn["merchant"] or "")
+            new_account = None  # stays None (= leave alone) until sql/002_accounts.sql has been run
+            if has_account_column():
+                new_account = st.text_input("Account", value=edit_txn.get("account") or "",
+                                            placeholder="e.g. HDFC ••1234, Cash")
             cur_cat = edit_txn["category"] or all_cats[0]
             new_category = st.selectbox("Category", all_cats,
                                          index=all_cats.index(cur_cat) if cur_cat in all_cats else 0)
@@ -121,7 +131,7 @@ with st.expander("Edit past entries"):
             if saved:
                 update_transaction(
                     chosen_id, amount=new_amount, merchant=new_merchant, category=new_category,
-                    target_category=new_target, received_month=new_received_month,
+                    target_category=new_target, received_month=new_received_month, account=new_account,
                 )
                 st.success("Saved.")
                 st.rerun()

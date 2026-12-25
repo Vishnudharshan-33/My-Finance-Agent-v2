@@ -10,6 +10,8 @@ PAGES = [
      "desc": "Your money at a glance", "default": True},
     {"key": "dashboard", "path": "views/dashboard.py", "title": "Dashboard", "icon": "📊", "section": "Overview",
      "desc": "Monthly breakdown, top merchants & budgets"},
+    {"key": "yearly", "path": "views/yearly.py", "title": "Yearly", "icon": "📅", "section": "Overview",
+     "desc": "Year in review — 12 months, categories & year-over-year"},
     {"key": "insights", "path": "views/insights.py", "title": "Insights", "icon": "🔎", "section": "Overview",
      "desc": "Monthly leaders, merchants & spending patterns"},
     {"key": "upload", "path": "views/upload.py", "title": "Upload", "icon": "📤", "section": "Money",

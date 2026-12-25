@@ -14,6 +14,7 @@ import datetime as dt
 
 import pandas as pd
 
+from lib.accounts import UNASSIGNED
 from lib.config import EARNED_INCOME_CATEGORIES, IST, inr, month_key, shift_month
 from lib.summary import investment_total, net_summary_for_month, spend_mask
 
@@ -224,6 +225,34 @@ def recent_transactions(df: pd.DataFrame, n: int = 8) -> pd.DataFrame:
     if df.empty:
         return df
     return df.sort_values("txn_at", ascending=False).head(n)
+
+
+# --------------------------------------------------------------------------- accounts
+def account_breakdown(df: pd.DataFrame, month_key: str) -> pd.DataFrame:
+    """What was paid from each account/card in one month (by purchase date, gross - reimbursements
+    aren't tied to an account). Columns: account, count, amount, share. Untagged spend is its own row, last."""
+    cols = ["account", "count", "amount", "share"]
+    if df.empty or "account" not in df.columns:
+        return pd.DataFrame(columns=cols)
+    sp = _spend(df, [month_key])
+    if sp.empty:
+        return pd.DataFrame(columns=cols)
+    acct = sp["account"].fillna("").astype(str).str.strip().replace("", UNASSIGNED)
+    g = (sp.assign(_a=acct).groupby("_a").agg(count=("amount", "size"), amount=("amount", "sum"))
+         .reset_index().rename(columns={"_a": "account"}))
+    total = float(g["amount"].sum())
+    g["share"] = g["amount"] / total * 100 if total else 0.0
+    g["_last"] = g["account"] == UNASSIGNED
+    g = g.sort_values(["_last", "amount"], ascending=[True, False]).drop(columns="_last").reset_index(drop=True)
+    return g[cols]
+
+
+def known_accounts(df: pd.DataFrame) -> list[str]:
+    """Every account label seen so far, alphabetical - feeds the Manual Entry picker."""
+    if df.empty or "account" not in df.columns:
+        return []
+    s = df["account"].dropna().astype(str).str.strip()
+    return sorted(a for a in s.unique() if a)
 
 
 # --------------------------------------------------------------------------- plain-English highlights

@@ -7,7 +7,7 @@ IST = ZoneInfo("Asia/Kolkata")
 
 EXPENSE_CATEGORIES = [
     "Dining", "Groceries", "Travel", "Shopping",
-    "Bills", "Entertainment", "Health", "Investment", "Other",
+    "Bills", "Rent", "Home", "Credit Card Bill", "EMI", "Entertainment", "Health", "Investment", "Other",
 ]
 # Investment is tracked but excluded from "total spent" (it's money set aside, not spent).
 SPEND_CATEGORIES = [c for c in EXPENSE_CATEGORIES if c != "Investment"]
@@ -18,14 +18,14 @@ EARNED_INCOME_CATEGORIES = [c for c in INCOME_CATEGORIES if c != "Reimbursement"
 
 CAT_EMOJI = {
     "Dining": "🍽️", "Groceries": "🛒", "Travel": "🚕", "Shopping": "🛍️",
-    "Bills": "💡", "Entertainment": "🎬", "Health": "💊", "Investment": "📈",
+    "Bills": "💡", "Rent": "🏠", "Home": "🛠️", "Credit Card Bill": "💳", "EMI": "🏦", "Entertainment": "🎬", "Health": "💊", "Investment": "📈",
     "Other": "📦", "Reimbursement": "↩️", "Salary": "💼", "Other Income": "💰",
 }
 
 # One colour per category, reused by every chart so a category always looks the same.
 CAT_COLORS = {
     "Dining": "#f59e0b", "Groceries": "#34d399", "Travel": "#60a5fa", "Shopping": "#f472b6",
-    "Bills": "#a78bfa", "Entertainment": "#fb7185", "Health": "#2dd4bf", "Investment": "#facc15",
+    "Bills": "#a78bfa", "Rent": "#84cc16", "Home": "#c084fc", "Credit Card Bill": "#818cf8", "EMI": "#f97316", "Entertainment": "#fb7185", "Health": "#2dd4bf", "Investment": "#facc15",
     "Other": "#94a3b8", "Reimbursement": "#38bdf8", "Salary": "#4ade80", "Other Income": "#a3e635",
 }
 _FALLBACK_COLORS = ["#22d3ee", "#fb923c", "#a3e635", "#e879f9", "#38bdf8", "#f87171"]
@@ -68,6 +68,18 @@ def inr_short(n: float) -> str:
 
 def now_ist() -> dt.datetime:
     return dt.datetime.now(IST)
+
+
+def to_ist_str(iso_str: str, fmt: str = "%Y-%m-%d") -> str:
+    """Supabase returns timestamptz columns as UTC ISO strings (it stores txn_at normalized to
+    UTC regardless of the tz it was inserted with), so slicing the raw string directly shows the
+    wrong date whenever the local time is before 5:30am IST (midnight-only dates from PDF/CSV
+    statements hit this every time). Always convert to IST before formatting for display."""
+    s = iso_str.replace("Z", "+00:00")
+    d = dt.datetime.fromisoformat(s)
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=dt.timezone.utc)
+    return d.astimezone(IST).strftime(fmt)
 
 
 def month_key(d: dt.datetime | dt.date) -> str:

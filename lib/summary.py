@@ -48,10 +48,22 @@ def load_budgets() -> list[dict]:
     return table("v2_budgets").select("*").execute().data
 
 
+@st.cache_data(ttl=60, show_spinner=False)
+def has_account_column() -> bool:
+    """False until `sql/002_accounts.sql` has been run in Supabase. Lets the app keep working (and
+    explain what's missing) instead of crashing on a column that doesn't exist yet."""
+    try:
+        table("v2_transactions").select("account").limit(1).execute()
+        return True
+    except Exception:  # noqa: BLE001 - PostgREST answers 'column does not exist' with an error
+        return False
+
+
 def invalidate_caches() -> None:
     """Call after any write so the next page render re-reads fresh data."""
     load_all_transactions.clear()
     load_budgets.clear()
+    has_account_column.clear()
 
 
 def net_summary_for_month(df: pd.DataFrame, month_key: str) -> pd.DataFrame:

@@ -3,7 +3,7 @@ import sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from lib.parse_files import parse_sms_backup_xml, parse_csv_statement, dedup_hash_for
-from lib.categorize import guess_category, merchant_key, normalize_category
+from lib.categorize import guess_category, looks_like_emi, merchant_key, normalize_category
 
 FAILS = []
 
@@ -50,6 +50,18 @@ check("merchant_key strips suffix", merchant_key("Swiggy Instamart Pvt Ltd"), "s
 check("merchant_key vpa", merchant_key("swiggy@ybl"), "swiggy")
 check("normalize_category case-insensitive", normalize_category("dining"), "Dining")
 check("normalize_category invalid", normalize_category("Nope"), None)
+check("normalize_category EMI", normalize_category("emi"), "EMI")
+
+# ---- EMI detection (word-boundary: must not trip on Premium / Gemini) ----
+check("emi: explicit EMI merchant", guess_category("HDFC BANK EMI"), "EMI")
+check("emi: loan merchant", guess_category("LIC Housing Loan"), "EMI")
+check("emi: lender by name", guess_category("BAJAJ FINANCE LTD"), "EMI")
+check("emi: 'Premium' is not EMI", guess_category("Premium Diner"), None)
+check("emi: 'Gemini' is not EMI", guess_category("Gemini Studios"), None)
+check("emi: sms says EMI paid", looks_like_emi("EMI of Rs 4,500 debited from A/c XX1234 towards loan"), True)
+check("emi: promo 'convert to EMI' ignored", looks_like_emi("Spent Rs 12,000 at Amazon. Convert to EMI: bit.ly/x"), False)
+check("emi: 'Available balance' in a real EMI sms still counts", looks_like_emi("EMI of Rs 4,500 debited. Available balance Rs 20,000"), True)
+check("emi: no text", looks_like_emi(None), False)
 
 # ---- dedup hash stable & distinguishing ----
 r1 = {"amount": 100, "direction": "debit", "merchant": "A", "txn_at": "2026-12-12", "raw_text": "x"}

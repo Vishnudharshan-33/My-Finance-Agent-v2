@@ -3,6 +3,7 @@ import datetime as dt
 import streamlit as st
 
 from lib import theme
+from lib.accounts import CASH
 from lib.config import EXPENSE_CATEGORIES, month_key, now_ist
 from lib.insights import active_months, cash_flow, merchant_leaderboard
 from lib.summary import budget_status, load_all_transactions, load_budgets, pending_count, spend_mask
@@ -77,11 +78,28 @@ n_early = int(((hours >= 5) & (hours < 8)).sum())
 n_weekend = int((sp["txn_at"].dt.dayofweek >= 5).sum())
 n_notes = int(df["note"].fillna("").astype(str).str.strip().ne("").sum()) if "note" in df.columns else 0
 n_manual = int((df["source"] == "manual").sum()) if "source" in df.columns else 0
+n_image = int((df["source"] == "image").sum()) if "source" in df.columns else 0
 n_sources = int(df["source"].nunique()) if "source" in df.columns else 0
 days_logged = int(df["txn_at"].dt.date.nunique())
 loyal = int(top_merchant.iloc[0]["count"]) if not top_merchant.empty else 0
 total_spent = float(sp["amount"].sum())
 total_invested = float(inv["amount"].sum())
+
+# accounts (only meaningful once sql/002_accounts.sql has been run - until then these stay 0)
+if "account" in df.columns:
+    _acct = df["account"].fillna("").astype(str).str.strip()
+    n_accounts = int(_acct[_acct != ""].nunique())
+    n_tagged = int((_acct != "").sum())
+    n_cash = int((_acct.loc[sp.index] == CASH).sum())
+else:
+    n_accounts = n_tagged = n_cash = 0
+pct_tagged = n_tagged / n_txn * 100 if n_txn >= 50 else 0
+n_rent, n_cc_bills = count_cat("Rent"), count_cat("Credit Card Bill")
+n_round = int(((sp["amount"] >= 100) & (sp["amount"] % 100 == 0)).sum())
+n_invest_months = int(inv["txn_month"].nunique())
+_mk = (sp["merchant_key"] if "merchant_key" in sp.columns else sp["merchant"]).fillna("").astype(str).str.strip().str.lower()
+months_one_merchant = int(sp[_mk != ""].groupby(_mk[_mk != ""])["txn_month"].nunique().max()) if (_mk != "").any() else 0
+used_categories = len(set(df["category"].dropna()) & set(EXPENSE_CATEGORIES))
 
 # (icon, name, description, current, target, unit, tier)
 GROUPS = {
@@ -89,6 +107,7 @@ GROUPS = {
         ("📥", "First Steps", "Log your first transaction", n_txn, 1, "", "bronze"),
         ("🌱", "Warming Up", "Track 100 transactions", n_txn, 100, "", "bronze"),
         ("💯", "Ledger Legend", "Track 300 transactions", n_txn, 300, "", "silver"),
+        ("📚", "Bookkeeper", "Track 500 transactions", n_txn, 500, "", "silver"),
         ("🏔️", "Data Hoarder", "Track 1,000 transactions", n_txn, 1000, "", "gold"),
         ("🧘", "Streak Keeper", "Best no-spend streak: 5 days", streak, 5, " days", "bronze"),
         ("⚔️", "Week Warrior", "Best no-spend streak: 10 days", streak, 10, " days", "silver"),
@@ -114,9 +133,12 @@ GROUPS = {
         ("🧼", "Perfectionist", "95%+ of transactions categorized (100+ tracked)", pct_categorized, 95, "%", "gold"),
         ("📈", "Investor", "Log 3 investments", n_invest, 3, "", "bronze"),
         ("🚀", "SIP Star", "Log 12 investments", n_invest, 12, "", "gold"),
+        ("📆", "Monthly Investor", "Invest in 6 different months", n_invest_months, 6, " mo", "silver"),
         ("🏗️", "Wealth Builder", "Invest ₹50,000 in total", total_invested, 50000, "₹", "gold"),
         ("💼", "Steady Income", "Log 3 salary credits", n_salary, 3, "", "silver"),
         ("🤝", "Settled Up", "Log 5 reimbursements", n_reimb, 5, "", "silver"),
+        ("🧮", "EMI Regular", "Pay 6 EMIs", count_cat("EMI"), 6, "", "bronze"),
+        ("🏁", "Loan Crusher", "Pay 24 EMIs", count_cat("EMI"), 24, "", "gold"),
         ("🧾", "Lakh Tracked", "Track ₹1,00,000 of spending", total_spent, 100000, "₹", "silver"),
         ("🏛️", "Five Lakh Club", "Track ₹5,00,000 of spending", total_spent, 500000, "₹", "gold"),
     ],
@@ -130,6 +152,7 @@ GROUPS = {
         ("🔌", "Adulting", "15 bill payments", count_cat("Bills"), 15, "", "bronze"),
         ("🌈", "Rainbow", "Spend across 8 categories", n_categories, 8, "", "silver"),
         ("🏷️", "Trendsetter", "Create your own category", n_custom, 1, "", "bronze"),
+        ("🧩", "Complete Set", f"Use all {len(EXPENSE_CATEGORIES)} built-in categories", used_categories, len(EXPENSE_CATEGORIES), "", "gold"),
     ],
     ("🎲", "Quirky", "small things worth a medal"): [
         ("🏪", "Merchant Hopper", "20 distinct merchants", n_merchants, 20, "", "bronze"),
@@ -143,6 +166,22 @@ GROUPS = {
         ("✍️", "Hands-on", "25 manual entries", n_manual, 25, "", "bronze"),
         ("📖", "Storyteller", "Add a note to 20 transactions", n_notes, 20, "", "silver"),
         ("🧩", "Multi-source", "Import from all 4 sources", n_sources, 4, "", "gold"),
+        ("📸", "Snap & Track", "Import 5 bills from photos", n_image, 5, "", "bronze"),
+        ("📷", "Receipt Hoarder", "Import 25 bills from photos", n_image, 25, "", "silver"),
+        ("🖼️", "Paperless", "Import 100 bills from photos", n_image, 100, "", "gold"),
+        ("🔁", "Subscription Spotter", "Pay the same merchant in 6 different months", months_one_merchant, 6, " mo", "silver"),
+        ("🎯", "Round Figure", "20 payments in whole hundreds (₹100, ₹500...)", n_round, 20, "", "bronze"),
+    ],
+    ("🏦", "Accounts & bills", "where the money moves"): [
+        ("🏠", "Rent Day", "Pay rent 3 times", n_rent, 3, "", "bronze"),
+        ("🔑", "Homebody", "Pay rent 12 times", n_rent, 12, "", "gold"),
+        ("💳", "Card Settler", "Pay 3 credit card bills", n_cc_bills, 3, "", "bronze"),
+        ("🧾", "Card Commander", "Pay 12 credit card bills", n_cc_bills, 12, "", "gold"),
+        ("🏦", "Account Keeper", "Tag 2 different accounts or cards", n_accounts, 2, "", "bronze"),
+        ("🗃️", "Account Juggler", "Tag 4 different accounts or cards", n_accounts, 4, "", "silver"),
+        ("🔖", "Well Labelled", "90%+ of transactions tagged with an account (50+ tracked)", pct_tagged, 90, "%", "silver"),
+        ("💵", "Cash Handler", "Log 10 cash spends", n_cash, 10, "", "bronze"),
+        ("🔌", "Bill Master", "Pay 40 bills", count_cat("Bills"), 40, "", "silver"),
     ],
 }
 BADGES = [b for rows in GROUPS.values() for b in rows]

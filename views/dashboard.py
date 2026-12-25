@@ -3,10 +3,11 @@ import streamlit as st
 
 from lib import theme
 from lib.config import cat_color, cat_colors, cat_emoji, inr, month_key, month_label, now_ist, shift_month
-from lib.insights import merchant_leaderboard
+from lib.accounts import account_icon
+from lib.insights import account_breakdown, merchant_leaderboard
 from lib.summary import (
     budget_status, income_breakdown, investment_total, load_all_transactions, load_budgets,
-    monthly_trend, net_summary_for_month, pending_count, top_transactions,
+    has_account_column, monthly_trend, net_summary_for_month, pending_count, spend_mask, top_transactions,
 )
 
 theme.page_header("📊", "Dashboard", "One month, fully broken down")
@@ -18,12 +19,13 @@ if df.empty:
 
 months = sorted(df["effective_month"].dropna().unique(), reverse=True)
 cur = month_key(now_ist())
-top_l, top_r = st.columns([1, 2], vertical_alignment="center")
+top_l, top_m, top_r = st.columns([1.1, 1.7, 1.1], vertical_alignment="center")
+export_slot = top_r.container()  # filled at the bottom, once every number on the page has been computed
 sel_month = top_l.selectbox("Month", months, format_func=month_label,
                             index=months.index(cur) if cur in months else 0, label_visibility="collapsed")
 pending = pending_count(df)
 if pending:
-    top_r.page_link("views/review.py", label=f"{pending} transaction(s) waiting for review", icon="⚠️")
+    top_m.page_link("views/review.py", label=f"{pending} transaction(s) waiting for review", icon="⚠️")
 
 net = net_summary_for_month(df, sel_month)
 prev_net = net_summary_for_month(df, shift_month(sel_month, -1))
@@ -113,6 +115,48 @@ with right:
                 "color": cat_color(r["category"]),
             } for _, r in txns.iterrows()])
 
+# ---- which account / card paid
+theme.section("Paid from", "gross purchases this month, by account or card")
+with theme.card("accounts"):
+    if not has_account_column():
+        st.info("Account tracking needs one small database update. Run **sql/002_accounts.sql** in the "
+                "Supabase SQL editor, then reload this page.")
+    else:
+        flash = st.session_state.pop("_acct_flash", None)
+        if flash:
+            st.success(flash)
+        acc = account_breakdown(df, sel_month)
+        if "account" not in df.columns:
+            st.caption("The account column was just created - give it a few seconds, then refresh the page.")
+        elif acc.empty:
+            st.caption("No spend yet this month.")
+        else:
+            top_amt = float(acc["amount"].max())
+            theme.rank_list([{
+                "name": f"{account_icon(r['account'])} {r['account']}",
+                "value": inr(r["amount"]), "pct": r["amount"] / top_amt * 100,
+                "meta": f"{int(r['count'])} transaction{'s' if r['count'] != 1 else ''} · {r['share']:.0f}% of spend",
+                "color": "linear-gradient(90deg,#a78bfa,#60a5fa)",
+            } for _, r in acc.iterrows()])
+
+        untagged = 0
+        if "account" in df.columns:
+            blank = df["account"].isna() | (df["account"].astype(str).str.strip() == "")
+            untagged = int((spend_mask(df) & blank).sum())
+        if untagged:
+            with st.expander(f"{untagged} older transaction{'s' if untagged != 1 else ''} without an account"):
+                st.caption("Reads the account / card from the original message saved with each transaction. "
+                           "Manual entries and some statements have no message - set those under "
+                           "Review → Edit past entries.")
+                if st.button("Detect accounts from saved messages", key="acct_backfill"):
+                    from lib.importer import backfill_accounts  # lazy: only needed on click
+                    with st.spinner("Reading saved messages..."):
+                        n = backfill_accounts()
+                    st.session_state["_acct_flash"] = (
+                        f"Tagged {n} transaction{'s' if n != 1 else ''}." if n
+                        else "Nothing more could be detected from the saved messages.")
+                    st.rerun()
+
 trend = monthly_trend(df)
 if len(trend) > 1:
     theme.section("Trend", "net spend, last 6 active months")
@@ -145,3 +189,25 @@ with right:
                 "name": r["category"], "value": inr(r["amount"]), "pct": r["amount"] / top_amt * 100,
                 "color": cat_color(r["category"]),
             } for _, r in income.iterrows()])
+
+
+# ---- whole-dashboard image export (built last so it reuses every number computed above)
+@st.cache_data(show_spinner=False, ttl=600)
+def _report_png(month, net, prev_total, invest, merchants, txns, trend, budget_df, income):
+    from lib import report  # imported lazily so the dashboard still loads if matplotlib is missing
+    return report.build_dashboard_png(month=month, net=net, prev_total=prev_total, invest=invest,
+                                      merchants=merchants, txns=txns, trend=trend, budgets=budget_df,
+                                      income=income)
+
+
+with export_slot:
+    try:
+        png = _report_png(sel_month, net, prev_total, invest, merchants, txns, trend,
+                          budget_status(budgets, df, sel_month) if budgets else None, income)
+        st.download_button("Export image", png, f"dashboard_{sel_month}.png", "image/png",
+                           icon=":material/image:", width="stretch", key="dash_export",
+                           help="Download this month's dashboard as one PNG")
+    except ImportError:
+        st.caption("Image export needs matplotlib: `pip install matplotlib`")
+    except Exception as e:  # noqa: BLE001 - never let the export break the dashboard itself
+        st.caption(f"Couldn't build the image: {e}")
