@@ -38,6 +38,8 @@ Classify the user's latest message and reply with JSON only:
   "group_by": "category"|"merchant"|"day"|"none"}}
 "this month" means the 1st of this month up to the 1st of next month; "last month" the month before.
 or, if it's not a spending question: {{"action":"chat","reply":"short helpful answer"}}
+Talk like a normal person texting, not a report. Casual, warm, brief - one or two short sentences,
+plain words, no headers, no bullet points, no bold/markdown formatting, max one emoji if any.
 
 You are given the recent conversation. Use it to resolve follow-ups such as "and last month?",
 "what about dining?", "same for Swiggy", "break it down by day", "why so high?":
@@ -85,8 +87,10 @@ def run_query(q: dict) -> str:
     if rows.empty:
         return f"No matching expenses between {span}."
 
-    what = " / ".join(x for x in [cat, merchant] if x) or "all spending"
-    out = f"**{what}** ({span}): **{inr(rows['amount'].sum())}** across {len(rows)} transaction(s)"
+    what = " / ".join(x for x in [cat, merchant] if x) or "your spending"
+    n = len(rows)
+    plural = "transaction" if n == 1 else "transactions"
+    out = f"{what}, {span}: {inr(rows['amount'].sum())} across {n} {plural}."
 
     by = q.get("group_by")
     if by == "category":
@@ -101,7 +105,7 @@ def run_query(q: dict) -> str:
     else:
         return out
     g = g.sort_values(ascending=False).head(10)
-    return out + "\n\n" + "\n".join(f"- {labels[k]}: {inr(v)}" for k, v in g.items())
+    return out + "\n" + "\n".join(f"{labels[k]} - {inr(v)}" for k, v in g.items())
 
 
 def conversation_context(history: list) -> str:

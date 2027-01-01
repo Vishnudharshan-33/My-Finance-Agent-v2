@@ -13,6 +13,17 @@ df = load_all_transactions()
 pending = pending_count(df)
 _, nudge = theme.season()
 
+# mood chip, from how much of this month's total budget is used so far (None = no budgets set)
+_pct_used = None
+if not df.empty:
+    _budgets_home = load_budgets()
+    if _budgets_home:
+        _bs_home = budget_status(_budgets_home, df, mk)
+        _lim_home = float(_bs_home["limit"].sum())
+        if _lim_home > 0:
+            _pct_used = float(_bs_home["spent"].sum()) / _lim_home * 100
+mood_emoji, mood_label = theme.money_mood(_pct_used)
+
 name = theme.esc(theme.USER_NAME)
 chips = []
 if df.empty:
@@ -23,6 +34,10 @@ else:
     if streak >= 1:
         chips.append(theme.chip(f"🔥 {streak}-day no-spend streak", "info"))
     chips.append(theme.chip(f"{len(df)} transactions tracked"))
+    chips.append(theme.chip(f"{mood_emoji} {mood_label}", "info"))
+    if streak in (3, 7, 14, 30, 60, 90) and st.session_state.get("_streak_cel") != streak:
+        st.session_state["_streak_cel"] = streak
+        st.toast(f"{streak}-day no-spend streak!", icon="🔥")
 
 theme.hero(
     f"{theme.greeting()}, <b>{name}</b>",
@@ -66,6 +81,9 @@ if budgets:
     near = int(((bs["pct"] >= 80) & (bs["pct"] < 100)).sum())
     c4.metric("Budgets", f"{len(bs) - over - near}/{len(bs)} on track",
               f"{over} over · {near} close" if (over or near) else "Nice and steady", delta_color="off")
+    if over == 0 and near == 0 and st.session_state.get("_budget_cel") != mk:
+        st.session_state["_budget_cel"] = mk
+        st.balloons()
 else:
     c4.metric("Budgets", "None set", "Add some on Budgets", delta_color="off")
 
@@ -89,3 +107,5 @@ with right:
     quote, who = theme.day_pick(theme.QUOTES)
     theme.md_html(f'<div class="sb-tip" style="margin-top:1rem">“{theme.esc(quote)}”'
                   f'<br><span style="color:var(--faint)">— {theme.esc(who)}</span></div>')
+
+theme.count_up()

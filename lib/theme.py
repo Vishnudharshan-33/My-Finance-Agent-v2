@@ -13,7 +13,7 @@ import streamlit as st
 
 from lib.config import cat_emoji, inr, inr_short, month_key, month_label, now_ist
 from lib.summary import (
-    budget_status, load_all_transactions, load_budgets, net_summary_for_month, pending_count,
+    budget_status, load_all_transactions, load_budgets, monthly_trend, net_summary_for_month, pending_count,
 )
 
 APP_NAME = "Expense Tracker"
@@ -501,6 +501,23 @@ hr { margin: 1.2rem 0; border-color: var(--line); }
 .stButton button:active, [data-testid="stButton"] button:active, .stFormSubmitButton button:active { transform: scale(.97); }
 [data-testid="stMainBlockContainer"] [data-testid="stPageLink"] a:active { transform: scale(.98); }
 
+/* ---------- skeleton loaders ---------- */
+.skel-bar {
+  border-radius: var(--radius); background: linear-gradient(90deg, var(--panel) 25%, var(--panel2) 37%, var(--panel) 63%);
+  background-size: 400% 100%; animation: skelShine 1.4s ease infinite;
+}
+@keyframes skelShine { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+/* ---------- mobile swipeable rows ---------- */
+@media (max-width: 680px) {
+  .badge-grid { display: flex !important; overflow-x: auto; scroll-snap-type: x mandatory; gap: .7rem; padding-bottom: .3rem; }
+  .badge-grid .badge-card { scroll-snap-align: start; min-width: 78%; }
+}
+
+/* ---------- money mood chip ---------- */
+.mood { display:inline-flex; align-items:center; gap:.4rem; font-weight:700; }
+.mood .me { font-size:1.3rem; animation: floaty 3s ease-in-out infinite; }
+
 @media (max-width: 680px) { .stApp { animation: none; } }
 @media (prefers-reduced-motion: reduce) {
   .stApp, .stApp *, .stApp *::before, .stApp *::after { animation: none !important; transition: none !important; }
@@ -603,6 +620,11 @@ def render_sidebar(current, items: list[dict]) -> None:
     pend = pending_count(df)
     net = net_summary_for_month(df, mk) if not df.empty else pd.DataFrame()
     spent = float(net["net"].sum()) if not net.empty else 0.0
+    spark_svg = ""
+    if not df.empty:
+        tr = monthly_trend(df, 6)
+        if len(tr) > 1:
+            spark_svg = sparkline_svg(tr["net"].tolist())
 
     with st.sidebar:
         md_html(f"""
@@ -648,7 +670,7 @@ def render_sidebar(current, items: list[dict]) -> None:
         md_html(f"""
             <div class="sb-card">
               <div class="sb-row"><span class="sb-k">{esc(month_label(mk))}</span>{''.join(chips)}</div>
-              <div class="sb-big">{inr(spent)}</div>
+              <div class="sb-row"><div class="sb-big">{inr(spent)}</div>{spark_svg}</div>
               <div class="sb-cap">net spent so far</div>
               {meter}
             </div>""")
@@ -793,3 +815,69 @@ def style_fig(fig, height: int | None = None):
 
 def show_fig(fig, height: int | None = None, key: str | None = None) -> None:
     st.plotly_chart(style_fig(fig, height), width="stretch", theme=None, config=PLOT_CONFIG, key=key)
+
+
+# --------------------------------------------------------------------------- extra polish
+def count_up() -> None:
+    """Animates every KPI number (st.metric values, sidebar/stat big numbers) counting up from 0
+    on load. Call once near the bottom of a page, after the numbers are already on screen."""
+    st.markdown("""<script>
+(function(){
+  function animate(el){
+    if(el.dataset.counted) return; el.dataset.counted="1";
+    var raw = el.textContent.trim();
+    var m = raw.match(/^([^\d]*)([\d,]+(?:\.\d+)?)(.*)$/);
+    if(!m) return;
+    var prefix=m[1], suffix=m[3];
+    var target=parseFloat(m[2].replace(/,/g,''));
+    if(isNaN(target)) return;
+    var decimals = m[2].indexOf('.') > -1 ? 2 : 0;
+    var dur=700, start=performance.now();
+    function frame(t){
+      var p=Math.min((t-start)/dur,1);
+      var eased=1-Math.pow(1-p,3);
+      var val=target*eased;
+      el.textContent=prefix+val.toLocaleString('en-IN',{minimumFractionDigits:decimals,maximumFractionDigits:decimals})+suffix;
+      if(p<1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  setTimeout(function(){
+    document.querySelectorAll('[data-testid="stMetricValue"], .sb-big, .stat-big').forEach(animate);
+  }, 120);
+})();
+</script>""", unsafe_allow_html=True)
+
+
+def money_mood(pct_used: float | None) -> tuple[str, str]:
+    """Emoji + short label reflecting how this month's spend compares to budget
+    (pct_used = % of total budget spent so far; None when no budgets are set)."""
+    if pct_used is None:
+        return "🙂", "Tracking steady"
+    if pct_used >= 100:
+        return "😬", "Over budget"
+    if pct_used >= 80:
+        return "😅", "Cutting it close"
+    if pct_used >= 50:
+        return "🙂", "On track"
+    return "😎", "Crushing it"
+
+
+def sparkline_svg(values: list[float], w: int = 72, h: int = 24, color: str = "#34d399") -> str:
+    """Tiny inline trend line next to a number - no axes, just the shape."""
+    vals = [float(v) for v in values if v is not None]
+    if len(vals) < 2:
+        return ""
+    lo, hi = min(vals), max(vals)
+    rng = (hi - lo) or 1
+    step = w / (len(vals) - 1)
+    pts = " ".join(f"{i * step:.1f},{h - (v - lo) / rng * h:.1f}" for i, v in enumerate(vals))
+    return (f'<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}" style="display:block;flex:none">'
+            f'<polyline points="{pts}" fill="none" stroke="{color}" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+def skeleton(height: int = 90, rows: int = 1) -> None:
+    """Shimmering placeholder block(s) to show while data is loading."""
+    bars = "".join(f'<div class="skel-bar" style="height:{height}px;margin-bottom:.6rem"></div>' for _ in range(rows))
+    md_html(f"<div>{bars}</div>")

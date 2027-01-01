@@ -1,3 +1,4 @@
+import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
@@ -60,10 +61,10 @@ with tab_months:
         table = rows.assign(
             Month=rows["month"].map(month_label),
             Net=rows["net"].map(inr),
-            TopCategory=[f"{cat_emoji(c)} {c} · {inr(a)}" if c else "—"
+            TopCategory=[f"{cat_emoji(c)} {c} · {inr(a)}" if c and pd.notna(a) else "—"
                          for c, a in zip(rows["top_category"], rows["top_category_amt"])],
-            TopMerchant=[f"{m} · {inr(a)}" if m else "—" for m, a in zip(rows["top_merchant"], rows["top_merchant_amt"])],
-            Biggest=[f"{m} · {inr(a)}" if m else "—" for m, a in zip(rows["biggest_merchant"], rows["biggest_amt"])],
+            TopMerchant=[f"{m} · {inr(a)}" if m and pd.notna(a) else "—" for m, a in zip(rows["top_merchant"], rows["top_merchant_amt"])],
+            Biggest=[f"{m} · {inr(a)}" if m and pd.notna(a) else "—" for m, a in zip(rows["biggest_merchant"], rows["biggest_amt"])],
             Txns=rows["txns"],
         )[["Month", "Net", "TopCategory", "TopMerchant", "Biggest", "Txns"]]
         table.columns = ["Month", "Net spent", "Top category", "Top merchant", "Biggest purchase", "Txns"]

@@ -48,13 +48,17 @@ def cat_colors(cats) -> dict[str, str]:
 
 
 def inr(n: float) -> str:
-    n = float(n or 0)
+    n = float(n) if n is not None else 0.0
+    if n != n:  # NaN never equals itself - cheaper than importing math just for this
+        n = 0.0
     return f"₹{n:,.0f}" if n == int(n) else f"₹{n:,.2f}"
 
 
 def inr_short(n: float) -> str:
     """Compact rupee format for tight spaces: ₹950, ₹12.4k, ₹1.2L (lakh), ₹3.4Cr (crore)."""
-    n = float(n or 0)
+    n = float(n) if n is not None else 0.0
+    if n != n:  # NaN
+        n = 0.0
     sign = "-" if n < 0 else ""
     a = abs(n)
     if a >= 1e7:
